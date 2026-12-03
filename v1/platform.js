@@ -44,7 +44,7 @@ const Platform = (() => {
   }
 
   const lang = () => {
-    const l = ysdk ? ysdk.environment.i18n.lang : (new URLSearchParams(location.search).get('lang') || 'ru');
+    const l = ysdk ? ysdk.environment.i18n.lang : (new URLSearchParams(location.search).get('lang') || (navigator.language || 'ru').slice(0, 2).toLowerCase());
     return l;
   };
 
