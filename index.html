@@ -10,8 +10,9 @@
   main { max-width:560px; margin:0 auto; padding:28px 16px 48px; }
   h1 { font-size:26px; margin:0 0 4px; }
   .sub { color:var(--muted); margin:0 0 24px; font-size:14px; }
-  a.v { display:block; background:var(--card); border-radius:12px; padding:16px; margin:0 0 12px; color:inherit; text-decoration:none; border:1px solid #2a2a33; }
+  .v { display:block; background:var(--card); border-radius:12px; padding:16px; margin:0 0 12px; color:inherit; text-decoration:none; border:1px solid #2a2a33; }
   a.v:active { border-color:var(--accent); }
+  .v.old { opacity:.55; }
   .row { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
   .name { font-weight:600; font-size:18px; }
   .new { color:#121216; background:var(--accent); border-radius:6px; padding:1px 7px; font-size:12px; font-weight:700; margin-left:6px; }
@@ -23,7 +24,7 @@
 <body>
 <main>
   <h1>Big Dig</h1>
-  <p class="sub">Тестовые сборки. Новая версия — сверху. Первая загрузка около 15 МБ, лучше по Wi-Fi.</p>
+  <p class="sub">Тестовые сборки. Новая версия — сверху. Играть можно в трёх последних, ниже — история изменений. Первая загрузка около 15 МБ, лучше по Wi-Fi.</p>
   <div id="list"></div>
   <p class="tip">Управление: касание левой и правой половины экрана — руль. Если игра не обновилась, обновите страницу.</p>
 </main>
@@ -109,11 +110,15 @@
     { dir: "v1", name: "v1", date: "03.12.2026",
       notes: "Новый отсчёт версий (старые сборки v1–v64 убраны с сайта). Разные ядра: «Искра», «Тягач», «Вихрь», «Протон» и атомный «Памир» — в Маркете, в разделе «Ядра»; гараж в три вкладки «Бур», «Ядро», «Сборка»." },
   ];
+  // На сайте лежат только последние KEEP сборок (08.12.2026: сайт дорос до 2 ГБ,
+  // а лимит GitHub Pages — 1 ГБ); старые остаются историей изменений, без ссылки.
+  const KEEP = 3;
   const list = document.getElementById("list");
   versions.forEach((v, i) => {
-    const a = document.createElement("a");
-    a.className = "v";
-    a.href = v.dir + "/";
+    const playable = i < KEEP;
+    const a = document.createElement(playable ? "a" : "div");
+    a.className = playable ? "v" : "v old";
+    if (playable) a.href = v.dir + "/";
     a.innerHTML = '<div class="row"><span class="name"></span><span class="date"></span></div><div class="notes"></div>';
     a.querySelector(".name").textContent = v.name;
     if (i === 0) {
@@ -121,7 +126,7 @@
       b.className = "new"; b.textContent = "новая";
       a.querySelector(".name").appendChild(b);
     }
-    a.querySelector(".date").textContent = v.date;
+    a.querySelector(".date").textContent = playable ? v.date : v.date + " · убрана с сайта";
     a.querySelector(".notes").textContent = v.notes;
     list.appendChild(a);
   });
