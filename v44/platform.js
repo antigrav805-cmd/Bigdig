@@ -56,7 +56,13 @@ const Platform = (() => {
       } catch (e) { console.warn('SDK init failed', e); ysdk = null; }
     }
     // требование 1.3: звук стоп при потере фокуса — ловим сами, не полагаясь только на SDK
-    document.addEventListener('visibilitychange', () => setReason('hidden', document.hidden));
+    document.addEventListener('visibilitychange', () => {
+      setReason('hidden', document.hidden);
+      // При сворачивании или закрытии вкладки сбрасываем отложенное облачное
+      // сохранение сразу, чтобы покупки и продажи не потерялись в облаке Яндекса.
+      if (document.visibilityState === 'hidden') flushSave();
+    });
+    window.addEventListener('pagehide', flushSave);
     window.addEventListener('blur', () => setReason('blur', true));
     window.addEventListener('focus', () => setReason('blur', false));
     // мобильные: без контекстного меню, выделения и прокрутки страницы
@@ -123,16 +129,23 @@ const Platform = (() => {
   }
 
   let saveTimer = null, pending = null;
+  function flushSave() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!player || !pending) return;
+    const d = pending;
+    pending = null;
+    try { player.setData({ [SAVE_KEY]: d }, true).catch(() => {}); } catch (e) {}
+  }
+
   function save(data, now = false) {
     data.t = Date.now();
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
     if (!player) return;
     // лимит 100 запросов за 5 минут: копим и шлём не чаще раза в 10 секунд
     pending = data;
-    const flush = () => { saveTimer = null; const d = pending; pending = null;
-      player.setData({ [SAVE_KEY]: d }, true).catch(() => {}); };
-    if (now) { clearTimeout(saveTimer); flush(); }
-    else if (!saveTimer) saveTimer = setTimeout(flush, 10000);
+    if (now) flushSave();
+    else if (!saveTimer) saveTimer = setTimeout(flushSave, 10000);
   }
 
   return {
