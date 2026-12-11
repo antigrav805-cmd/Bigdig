@@ -15,6 +15,25 @@ const Platform = (() => {
   let gameplayWanted = false, gameplayRunning = false;
   const pauseFns = [], resumeFns = [];
   const SAVE_KEY = 'save';
+  // Облако Яндекса принимает в player.setData не больше 200 КБ на все данные
+  // игрока — больше отклоняет. До 10.12.2026 отказ молча глотал .catch(() => {}),
+  // и игрок мог терять прогресс в облаке, не зная об этом. Теперь размер
+  // меряется до отправки (UTF-8, как уходит по сети): больше лимита — в облако
+  // не шлём (оно всё равно откажет), сохранение остаётся в localStorage, а в
+  // консоли — ошибка; ближе CLOUD_WARN — предупреждение заранее. Отказ облака
+  // (сеть, лимит запросов) — ошибка в консоли и до CLOUD_RETRY_MAX повторов
+  // через CLOUD_RETRY_MS, если за это время не пришло сохранение новее.
+  // Состояние — Platform.cloudInfo (размер, лимит, последняя ошибка).
+  const CLOUD_LIMIT = 200 * 1024;
+  const CLOUD_WARN = 160 * 1024;
+  const CLOUD_RETRY_MS = 30000;
+  const CLOUD_RETRY_MAX = 3;
+  const cloud = { bytes: 0, failures: 0, skipped: 0, lastError: '' };
+  const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+  const bytesOf = obj => {
+    const s = JSON.stringify(obj);
+    return encoder ? encoder.encode(s).length : s.length * 3;
+  };
 
   function loadScript(src, timeout) {
     return new Promise(res => {
@@ -121,11 +140,14 @@ const Platform = (() => {
       history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
       return null;
     }
-    let local = null, cloud = null;
+    let local = null, cloudSave = null;
     try { local = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
-    if (player) { try { cloud = (await player.getData([SAVE_KEY]))[SAVE_KEY] || null; } catch (e) {} }
-    if (local && cloud) return (cloud.t || 0) >= (local.t || 0) ? cloud : local;
-    return cloud || local || null;
+    if (player) {
+      try { cloudSave = (await player.getData([SAVE_KEY]))[SAVE_KEY] || null; }
+      catch (e) { console.warn('[Platform] облако: сохранение не прочитано, берём localStorage', e); }
+    }
+    if (local && cloudSave) return (cloudSave.t || 0) >= (local.t || 0) ? cloudSave : local;
+    return cloudSave || local || null;
   }
 
   let saveTimer = null, pending = null;
@@ -135,12 +157,42 @@ const Platform = (() => {
     if (!player || !pending) return;
     const d = pending;
     pending = null;
-    try { player.setData({ [SAVE_KEY]: d }, true).catch(() => {}); } catch (e) {}
+    const payload = { [SAVE_KEY]: d };
+    const bytes = bytesOf(payload);
+    cloud.bytes = bytes;
+    if (bytes > CLOUD_LIMIT) {
+      cloud.skipped++;
+      cloud.lastError = `сохранение ${bytes} Б больше лимита облака ${CLOUD_LIMIT} Б`;
+      console.error(`[Platform] в облако не отправлено: ${cloud.lastError}; осталось только в localStorage`);
+      return;
+    }
+    if (bytes > CLOUD_WARN) {
+      console.warn(`[Platform] облачное сохранение ${bytes} Б — близко к лимиту ${CLOUD_LIMIT} Б`);
+    }
+    let request;
+    try { request = player.setData(payload, true); } catch (e) { cloudFailed(d, e); return; }
+    Promise.resolve(request).then(() => {
+      cloud.failures = 0;
+      cloud.lastError = '';
+    }, e => cloudFailed(d, e));
+  }
+
+  // Облако отказало: ошибка в консоли и повтор позже — если за это время
+  // не пришло сохранение новее (оно уйдёт само) и повторы не кончились.
+  function cloudFailed(d, e) {
+    cloud.failures++;
+    cloud.lastError = String((e && (e.message || e)) || 'неизвестная ошибка');
+    console.error(`[Platform] облако отказало в сохранении (${cloud.failures} подряд): ${cloud.lastError}`);
+    if (!pending && cloud.failures <= CLOUD_RETRY_MAX) {
+      pending = d;
+      if (!saveTimer) saveTimer = setTimeout(flushSave, CLOUD_RETRY_MS);
+    }
   }
 
   function save(data, now = false) {
     data.t = Date.now();
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); }
+    catch (e) { console.error('[Platform] localStorage: сохранение не записано', e); }
     if (!player) return;
     // лимит 100 запросов за 5 минут: копим и шлём не чаще раза в 10 секунд
     pending = data;
@@ -155,6 +207,9 @@ const Platform = (() => {
     saveJSON: (s, now) => save(JSON.parse(s), !!now),
     onPause: f => pauseFns.push(f), onResume: f => resumeFns.push(f),
     get paused() { return paused; }, get hasSdk() { return !!ysdk; },
+    // Для отладки в консоли: размер последнего облачного сохранения, лимит,
+    // отказы подряд, сколько не отправлено из-за размера, последняя ошибка.
+    get cloudInfo() { return { ...cloud, limit: CLOUD_LIMIT }; },
   };
 })();
 
