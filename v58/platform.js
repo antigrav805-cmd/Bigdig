@@ -146,10 +146,17 @@ const Platform = (() => {
   };
 
   // LoadingAPI.ready() зовём строго один раз за сессию: смена языка перезапускает сцену Godot.
+  // Сообщаем web/shell.html, что первый кадр игры готов и можно плавно снять экран загрузки.
   const ready = () => {
     if (readySent) return;
     readySent = true;
     ysdk?.features?.LoadingAPI?.ready?.();
+    if (typeof window !== 'undefined') {
+      window.__bigdigReady = true;
+      if (typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+        window.dispatchEvent(new Event('bigdig-ready'));
+      }
+    }
   };
   const gameStart = () => { gameplayWanted = true; syncGameplay(); };
   const gameStop = () => { gameplayWanted = false; syncGameplay(); };
