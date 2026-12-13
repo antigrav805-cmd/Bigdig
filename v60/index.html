@@ -281,7 +281,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2827420,"index.wasm":1508095},"focusCanvas":true,"gdextensionLibs":["libbigdig.web.template_release.wasm32.nothreads.wasm"],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2826268,"index.wasm":1508095},"focusCanvas":true,"gdextensionLibs":["libbigdig.web.template_release.wasm32.nothreads.wasm"],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -300,8 +300,8 @@ const engine = new Engine(GODOT_CONFIG);
 	const rawLang = (urlLang || navigator.language || 'en').slice(0, 2).toLowerCase();
 	const isRu = rawLang === 'ru';
 	const phrases = isRu
-		? ['Точим бур…', 'Ищем кроксы…', 'Греем мотор…', 'Продуваем шахту…']
-		: ['Sharpening drill…', 'Finding Crocs…', 'Warming engine…', 'Checking the shaft…'];
+		? ['Точим бур…', 'Ищем тапки…', 'Греем мотор…', 'Продуваем шахту…']
+		: ['Sharpening drill…', 'Finding slippers…', 'Warming engine…', 'Checking the shaft…'];
 	const readyText = isRu ? 'Почти готово…' : 'Almost ready…';
 	let phraseIdx = 0;
 	statusLabel.textContent = phrases[0];
