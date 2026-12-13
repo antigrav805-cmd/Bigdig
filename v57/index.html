@@ -2,13 +2,15 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0">
 		<title>Big Dig</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
 	padding: 0;
 	border: 0;
+	touch-action: none;
+	overscroll-behavior: none;
 }
 
 html, body {
@@ -46,9 +48,7 @@ body {
 	flex-direction: column;
 	justify-content: center;
 	align-items: center;
-	background:
-		radial-gradient(circle at 50% 44%, rgba(237, 171, 74, 0.14) 0%, rgba(27, 21, 32, 0) 58%),
-		#1b1520;
+	background: #1b1520;
 	transition: opacity 240ms ease-out;
 }
 
@@ -59,126 +59,76 @@ body {
 
 #status-stage {
 	position: relative;
-	width: min(260px, 62vw, 44vh);
-	height: min(260px, 62vw, 44vh);
+	width: min(320px, 82vw, 52vh);
+	height: min(320px, 82vw, 52vh);
 	display: flex;
 	justify-content: center;
 	align-items: center;
 }
 
-#status-ring {
+.floor-shadow {
 	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
+	bottom: 10%;
+	left: 50%;
+	width: 48%;
+	height: 7.5%;
+	border-radius: 50%;
+	background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0) 72%);
+	transform: translateX(-50%);
 	z-index: 1;
 	pointer-events: none;
-}
-
-#status-ring .ring-outer {
-	transform-origin: 130px 130px;
-	animation: ringSpin 36s linear infinite;
-}
-
-#status-ring .ring-inner {
-	transform-origin: 130px 130px;
-	animation: ringSpinRev 54s linear infinite;
-}
-
-@keyframes ringSpin {
-	from { transform: rotate(0deg); }
-	to { transform: rotate(360deg); }
-}
-
-@keyframes ringSpinRev {
-	from { transform: rotate(360deg); }
-	to { transform: rotate(0deg); }
+	animation: shadowWaddle 0.72s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 #status-splash {
 	position: relative;
 	z-index: 2;
-	width: 84%;
-	height: 84%;
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
 	display: block;
 	pointer-events: none;
-	-webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 72%, transparent 98%);
-	mask-image: radial-gradient(circle closest-side at 50% 50%, #000 72%, transparent 98%);
-	animation: mascotFloat 3.2s ease-in-out infinite;
+	transform-origin: 50% 82%;
+	will-change: transform;
+	animation: crocWaddle 0.72s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
-@keyframes mascotFloat {
-	0%, 100% { transform: translateY(3px); }
-	50% { transform: translateY(-3px); }
+/* Вариант A («Переваливается в кроксах»): перевал влево-вправо ±5,5° с мягким подпрыгиванием и синхронной тенью */
+@keyframes crocWaddle {
+	0%   { transform: translateY(0px) rotate(-5.5deg) scaleX(1.03) scaleY(0.96); }
+	25%  { transform: translateY(-9px) rotate(0deg) scaleX(0.97) scaleY(1.03); }
+	50%  { transform: translateY(0px) rotate(5.5deg) scaleX(1.03) scaleY(0.96); }
+	75%  { transform: translateY(-9px) rotate(0deg) scaleX(0.97) scaleY(1.03); }
+	100% { transform: translateY(0px) rotate(-5.5deg) scaleX(1.03) scaleY(0.96); }
 }
 
-.ember {
-	position: absolute;
-	z-index: 3;
-	border-radius: 50%;
-	background: #f5c469;
-	box-shadow: 0 0 8px rgba(237, 171, 74, 0.85);
-	pointer-events: none;
-	opacity: 0;
-	animation: emberRise 3.4s ease-out infinite;
+@keyframes shadowWaddle {
+	0%, 50%, 100% { transform: translateX(-50%) scaleX(1.06) scaleY(1); opacity: 0.9; }
+	25%, 75%      { transform: translateX(-50%) scaleX(0.74) scaleY(0.82); opacity: 0.48; }
 }
 
-.ember.e1 { left: 12%; top: 68%; width: 4px; height: 4px; animation-duration: 3.1s; animation-delay: 0s; }
-.ember.e2 { left: 86%; top: 62%; width: 3px; height: 3px; animation-duration: 3.8s; animation-delay: 0.9s; }
-.ember.e3 { left: 20%; top: 28%; width: 3px; height: 3px; animation-duration: 4.1s; animation-delay: 1.7s; }
-.ember.e4 { left: 82%; top: 32%; width: 4px; height: 4px; animation-duration: 3.3s; animation-delay: 2.3s; }
-.ember.e5 { left: 50%; top: 88%; width: 3px; height: 3px; animation-duration: 3.6s; animation-delay: 1.2s; }
-
-@keyframes emberRise {
-	0% { opacity: 0; transform: translateY(8px) scale(0.7); }
-	25% { opacity: 0.72; }
-	80% { opacity: 0.25; }
-	100% { opacity: 0; transform: translateY(-24px) scale(0.35); }
+/* Уход маскота вниз («полез копать!») в момент готовности первого кадра игры */
+#status.diving #status-splash {
+	animation: mascotDive 280ms cubic-bezier(0.55, 0.05, 0.75, 0.25) forwards;
 }
 
-#status-title-wrap {
-	margin-top: 10px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 7px;
+#status.diving .floor-shadow {
+	animation: shadowDive 220ms ease-out forwards;
 }
 
-#status-title {
-	margin: 0;
-	font-size: clamp(20px, 5vw, 25px);
-	font-weight: 800;
-	letter-spacing: 0.22em;
-	text-indent: 0.22em;
-	color: #f4f1ea;
-	text-transform: uppercase;
-	text-shadow: 0 2px 14px rgba(237, 171, 74, 0.22);
+@keyframes mascotDive {
+	0% { transform: translateY(0) scaleX(1.08) scaleY(0.88); opacity: 1; }
+	30% { transform: translateY(-10px) scaleX(0.92) scaleY(1.08); opacity: 1; }
+	100% { transform: translateY(140px) scaleX(0.84) scaleY(1.14); opacity: 0; }
 }
 
-#status-rule {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-#status-rule span {
-	width: 34px;
-	height: 1px;
-	background: linear-gradient(90deg, transparent, rgba(237, 171, 74, 0.55), transparent);
-}
-
-#status-rule i {
-	display: block;
-	width: 5px;
-	height: 5px;
-	border-radius: 50%;
-	background: #edab4a;
-	box-shadow: 0 0 8px rgba(237, 171, 74, 0.8);
+@keyframes shadowDive {
+	0% { transform: translateX(-50%) scale(1); opacity: 0.9; }
+	100% { transform: translateX(-50%) scale(0.2); opacity: 0; }
 }
 
 #status-progress-wrap {
-	margin-top: 16px;
+	margin-top: 8px;
 	width: min(296px, 76vw);
 	display: flex;
 	flex-direction: column;
@@ -188,25 +138,16 @@ body {
 #status-bar {
 	position: relative;
 	width: 100%;
-	height: 12px;
-	border-radius: 999px;
-	background: #130f18;
-	border: 1px solid rgba(237, 171, 74, 0.24);
-	box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.65);
+	height: 14px;
+	border-radius: 5px;
+	background:
+		radial-gradient(circle at 18% 45%, rgba(42, 24, 15, 0.55) 0 1.4px, transparent 1.6px),
+		radial-gradient(circle at 64% 68%, rgba(126, 86, 58, 0.42) 0 1.3px, transparent 1.5px),
+		linear-gradient(180deg, #6a4630 0%, #5b3b28 52%, #442b1c 100%);
+	background-size: 26px 14px, 34px 14px, 100% 100%;
+	border: 1.5px solid #2b1d2f;
+	box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.48);
 	overflow: visible;
-}
-
-#status-bar-rock {
-	position: absolute;
-	inset: 0;
-	border-radius: 999px;
-	overflow: hidden;
-	background: repeating-linear-gradient(
-		-45deg,
-		rgba(255, 255, 255, 0.03) 0 4px,
-		transparent 4px 9px
-	);
-	pointer-events: none;
 }
 
 #status-fill {
@@ -214,10 +155,24 @@ body {
 	height: 100%;
 	width: 0%;
 	min-width: 10px;
-	border-radius: 999px 3px 3px 999px;
-	background: linear-gradient(90deg, #b86d16 0%, #edab4a 70%, #ffe094 100%);
-	box-shadow: 0 0 14px rgba(237, 171, 74, 0.52);
+	border-radius: 3px 2px 2px 3px;
+	background: linear-gradient(180deg, #211828 0%, #140f1a 60%, #261d2e 100%);
+	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.72);
 	transition: width 140ms ease-out;
+}
+
+#status-fill::after {
+	content: '';
+	position: absolute;
+	left: 3px;
+	right: 2px;
+	top: 50%;
+	height: 3px;
+	transform: translateY(-50%);
+	border-radius: 999px;
+	background: linear-gradient(90deg, #b86d16 0%, #edab4a 72%, #ffe094 100%);
+	box-shadow: 0 0 8px rgba(237, 171, 74, 0.55);
+	pointer-events: none;
 }
 
 #status-bar.indeterminate #status-fill {
@@ -259,7 +214,7 @@ body {
 	align-items: center;
 	font-size: 12px;
 	letter-spacing: 0.05em;
-	color: rgba(244, 241, 234, 0.64);
+	color: rgba(244, 241, 234, 0.68);
 }
 
 #status-percent {
@@ -299,46 +254,14 @@ body {
 
 		<div id="status">
 			<div id="status-stage">
-				<!-- Вращающееся кольцо буровой шкалы позади маскота -->
-				<svg id="status-ring" viewBox="0 0 260 260" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-					<defs>
-						<radialGradient id="coreAura" cx="50%" cy="50%" r="50%">
-							<stop offset="0%" stop-color="#edab4a" stop-opacity="0.22"/>
-							<stop offset="58%" stop-color="#edab4a" stop-opacity="0.06"/>
-							<stop offset="100%" stop-color="#1b1520" stop-opacity="0"/>
-						</radialGradient>
-					</defs>
-					<circle cx="130" cy="130" r="122" fill="url(#coreAura)"/>
-					<g class="ring-outer">
-						<circle cx="130" cy="130" r="118" stroke="rgba(237,171,74,0.34)" stroke-width="1.5" stroke-dasharray="10 8"/>
-						<circle cx="130" cy="130" r="110" stroke="rgba(237,171,74,0.16)" stroke-width="1"/>
-						<path d="M130 6 V17 M130 243 V254 M6 130 H17 M243 130 H254" stroke="#edab4a" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
-						<path d="M42 42 L49 49 M218 42 L211 49 M42 218 L49 211 M218 218 L211 211" stroke="#edab4a" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>
-					</g>
-					<g class="ring-inner">
-						<circle cx="130" cy="130" r="99" stroke="rgba(244,241,234,0.12)" stroke-width="1" stroke-dasharray="2 9"/>
-					</g>
-				</svg>
+				<div class="floor-shadow" aria-hidden="true"></div>
 				<img id="status-splash" src="index.png" alt="">
-				<span class="ember e1" aria-hidden="true"></span>
-				<span class="ember e2" aria-hidden="true"></span>
-				<span class="ember e3" aria-hidden="true"></span>
-				<span class="ember e4" aria-hidden="true"></span>
-				<span class="ember e5" aria-hidden="true"></span>
-			</div>
-
-			<div id="status-title-wrap">
-				<h1 id="status-title">BIG DIG</h1>
-				<div id="status-rule" aria-hidden="true">
-					<span></span><i></i><span></span>
-				</div>
 			</div>
 
 			<div id="status-progress-wrap">
 				<div id="status-bar" class="indeterminate">
-					<div id="status-bar-rock"></div>
 					<div id="status-fill">
-						<!-- Буровая головка на переднем крае полосы загрузки -->
+						<!-- Буровая головка на переднем крае выкопанной шахты -->
 						<svg id="status-drill-tip" viewBox="0 0 24 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 							<rect x="1" y="4" width="5" height="12" rx="1.5" fill="#2c3548" stroke="#edab4a" stroke-width="1.3"/>
 							<polygon points="6,3 23,10 6,17" fill="#edab4a"/>
@@ -358,7 +281,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2820012,"index.wasm":1508095},"focusCanvas":true,"gdextensionLibs":["libbigdig.web.template_release.wasm32.nothreads.wasm"],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2827420,"index.wasm":1508095},"focusCanvas":true,"gdextensionLibs":["libbigdig.web.template_release.wasm32.nothreads.wasm"],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -371,23 +294,68 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusPercent = document.getElementById('status-percent');
 	const statusNotice = document.getElementById('status-notice');
 
-	// Локализуем подпись загрузки до старта движка по языку URL/браузера.
-	const ruLangs = ['ru', 'be', 'kk', 'uk', 'uz'];
+	// Локализуем подпись загрузки до старта движка по языку URL/браузера:
+	// по требованию Яндекс Игр (п. 2.14) русский только для 'ru', остальным — английский.
 	const urlLang = new URLSearchParams(location.search).get('lang');
 	const rawLang = (urlLang || navigator.language || 'en').slice(0, 2).toLowerCase();
-	statusLabel.textContent = ruLangs.includes(rawLang) ? 'Загрузка…' : 'Loading…';
+	const isRu = rawLang === 'ru';
+	const phrases = isRu
+		? ['Точим бур…', 'Ищем кроксы…', 'Греем мотор…', 'Продуваем шахту…']
+		: ['Sharpening drill…', 'Finding Crocs…', 'Warming engine…', 'Checking the shaft…'];
+	const readyText = isRu ? 'Почти готово…' : 'Almost ready…';
+	let phraseIdx = 0;
+	statusLabel.textContent = phrases[0];
 
 	let initializing = true;
 	let statusMode = '';
+	let engineStarted = false;
+	let gameReady = !!window.__bigdigReady;
+	let hiddenDone = false;
+	let phraseTimer = null;
+	let readyFallbackTimer = null;
+
+	function stopPhraseTimer() {
+		if (phraseTimer !== null) {
+			clearInterval(phraseTimer);
+			phraseTimer = null;
+		}
+	}
+
+	function clearReadyTimers() {
+		stopPhraseTimer();
+		if (readyFallbackTimer !== null) {
+			clearTimeout(readyFallbackTimer);
+			readyFallbackTimer = null;
+		}
+	}
+
+	function hideWithDive() {
+		if (hiddenDone) {
+			return;
+		}
+		hiddenDone = true;
+		initializing = false;
+		clearReadyTimers();
+		statusOverlay.classList.add('diving');
+		setTimeout(() => {
+			statusOverlay.classList.add('hidden');
+			setTimeout(() => statusOverlay.remove(), 300);
+		}, 140);
+	}
+
+	function onBigDigReady() {
+		gameReady = true;
+		if (engineStarted) {
+			hideWithDive();
+		}
+	}
 
 	function setStatusMode(mode) {
 		if (statusMode === mode || !initializing) {
 			return;
 		}
 		if (mode === 'hidden') {
-			initializing = false;
-			statusOverlay.classList.add('hidden');
-			setTimeout(() => statusOverlay.remove(), 260);
+			hideWithDive();
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';
@@ -409,6 +377,7 @@ const engine = new Engine(GODOT_CONFIG);
 
 	function displayFailureNotice(err) {
 		console.error(err);
+		clearReadyTimers();
 		if (err instanceof Error) {
 			setStatusNotice(err.message);
 		} else if (typeof err === 'string') {
@@ -457,6 +426,13 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
+		phraseTimer = setInterval(() => {
+			phraseIdx = (phraseIdx + 1) % phrases.length;
+			statusLabel.textContent = phrases[phraseIdx];
+		}, 1500);
+		// Слушаем готовность сцены Godot до запуска движка, чтобы не пропустить
+		// событие, если оно придёт в тот же тик, что и resolve startGame().
+		window.addEventListener('bigdig-ready', onBigDigReady, { once: true });
 		engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
@@ -471,11 +447,20 @@ const engine = new Engine(GODOT_CONFIG);
 				}
 			},
 		}).then(() => {
+			engineStarted = true;
+			stopPhraseTimer();
 			statusBar.classList.remove('indeterminate');
 			statusBar.classList.add('done');
 			statusFill.style.width = '100%';
 			statusPercent.textContent = '100%';
-			setStatusMode('hidden');
+			statusLabel.textContent = readyText;
+			if (gameReady || window.__bigdigReady) {
+				hideWithDive();
+			} else {
+				// Страховка: если игра по какой-то причине не пришлёт bigdig-ready,
+				// экран загрузки всё равно уйдёт и не заблокирует сцену навсегда.
+				readyFallbackTimer = setTimeout(hideWithDive, 15000);
+			}
 		}, displayFailureNotice);
 	}
 }());
