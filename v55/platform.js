@@ -13,7 +13,9 @@ const Platform = (() => {
   // вкладка), start после неё, если заход ещё идёт. Прежде stop звучал дважды:
   // в конце захода и снова перед рекламой на обратном пути.
   let gameplayWanted = false, gameplayRunning = false;
+  let readySent = false;
   const pauseFns = [], resumeFns = [];
+  const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ' ']);
   const SAVE_KEY = 'save';
   // Облако Яндекса принимает в player.setData не больше 200 КБ на все данные
   // игрока — больше отклоняет. До 10.12.2026 отказ молча глотал .catch(() => {}),
@@ -50,8 +52,8 @@ const Platform = (() => {
     const want = gameplayWanted && !paused;
     if (want === gameplayRunning) return;
     gameplayRunning = want;
-    const api = ysdk?.features.GameplayAPI;
-    if (api) want ? api.start() : api.stop();
+    const api = ysdk?.features?.GameplayAPI;
+    if (api) want ? api.start?.() : api.stop?.();
   }
 
   function setReason(key, on) {
@@ -64,6 +66,60 @@ const Platform = (() => {
     syncGameplay();
   }
 
+  function isEditable(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
+  }
+
+  function isLocalDev() {
+    if (typeof location === 'undefined' || !location) return false;
+    const host = location.hostname || '';
+    return host === 'localhost' || host === '127.0.0.1' || location.protocol === 'file:';
+  }
+
+  // Слушатели окна и ввода ставим сразу при загрузке скрипта, до await init():
+  // иначе во время загрузки SDK правая кнопка/прокрутка свободны, а свернутая
+  // при старте вкладка пропустила бы событие hidden и заиграла бы звук в фоне.
+  function bindBrowserGuards() {
+    if (typeof document !== 'undefined') {
+      if (document.hidden) setReason('hidden', true);
+      if (typeof document.addEventListener === 'function') {
+        // требование 1.3: звук стоп при потере фокуса — ловим сами, не полагаясь только на SDK
+        document.addEventListener('visibilitychange', () => {
+          setReason('hidden', !!document.hidden);
+          // При сворачивании или закрытии вкладки сбрасываем отложенное облачное
+          // сохранение сразу, чтобы покупки и продажи не потерялись в облаке Яндекса.
+          if (document.visibilityState === 'hidden') {
+            flushSave();
+          } else if (typeof document.hasFocus === 'function' && document.hasFocus()) {
+            setReason('blur', false);
+          }
+        });
+        // мобильные и браузер: без контекстного меню, выделения и прокрутки страницы
+        document.addEventListener('contextmenu', e => e.preventDefault());
+        document.addEventListener('selectstart', e => e.preventDefault());
+        document.addEventListener('touchmove', e => {
+          if (!e.target || typeof e.target.closest !== 'function' || !e.target.closest('.scroll')) {
+            e.preventDefault();
+          }
+        }, { passive: false });
+        // стрелки и пробел не должны прокручивать страницу площадки, даже если фокус ушёл с canvas
+        document.addEventListener('keydown', e => {
+          if ((SCROLL_KEYS.has(e.code) || SCROLL_KEYS.has(e.key)) && !isEditable(e.target)) {
+            e.preventDefault();
+          }
+        }, { passive: false });
+      }
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', flushSave);
+      window.addEventListener('blur', () => setReason('blur', true));
+      window.addEventListener('focus', () => setReason('blur', false));
+    }
+  }
+  bindBrowserGuards();
+
   async function init() {
     if (await loadScript('/sdk.js', 5000) && window.YaGames) {
       try {
@@ -74,56 +130,94 @@ const Platform = (() => {
         try { player = await ysdk.getPlayer({ scopes: false }); } catch (e) { player = null; }
       } catch (e) { console.warn('SDK init failed', e); ysdk = null; }
     }
-    // требование 1.3: звук стоп при потере фокуса — ловим сами, не полагаясь только на SDK
-    document.addEventListener('visibilitychange', () => {
-      setReason('hidden', document.hidden);
-      // При сворачивании или закрытии вкладки сбрасываем отложенное облачное
-      // сохранение сразу, чтобы покупки и продажи не потерялись в облаке Яндекса.
-      if (document.visibilityState === 'hidden') flushSave();
-    });
-    window.addEventListener('pagehide', flushSave);
-    window.addEventListener('blur', () => setReason('blur', true));
-    window.addEventListener('focus', () => setReason('blur', false));
-    // мобильные: без контекстного меню, выделения и прокрутки страницы
-    document.addEventListener('contextmenu', e => e.preventDefault());
-    document.addEventListener('selectstart', e => e.preventDefault());
-    document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, { passive: false });
+    if (typeof document !== 'undefined' && document.hidden) {
+      setReason('hidden', true);
+    }
   }
 
   const lang = () => {
-    const l = ysdk ? ysdk.environment.i18n.lang : (new URLSearchParams(location.search).get('lang') || (navigator.language || 'ru').slice(0, 2).toLowerCase());
-    return l;
+    const sdkLang = ysdk?.environment?.i18n?.lang;
+    if (sdkLang) return String(sdkLang).slice(0, 2).toLowerCase();
+    const search = typeof location !== 'undefined' && location.search ? location.search : '';
+    const urlLang = new URLSearchParams(search).get('lang');
+    const navLang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : '';
+    // По правилам модерации Яндекс Игр (п. 2.14) без явного 'ru' отдаём английский.
+    return (urlLang || navLang || 'en').slice(0, 2).toLowerCase();
   };
 
-  const ready = () => ysdk?.features.LoadingAPI?.ready();
+  // LoadingAPI.ready() зовём строго один раз за сессию: смена языка перезапускает сцену Godot.
+  const ready = () => {
+    if (readySent) return;
+    readySent = true;
+    ysdk?.features?.LoadingAPI?.ready?.();
+  };
   const gameStart = () => { gameplayWanted = true; syncGameplay(); };
   const gameStop = () => { gameplayWanted = false; syncGameplay(); };
 
+  function finishAd() {
+    setReason('ad', false);
+    try {
+      if (typeof window !== 'undefined' && typeof window.focus === 'function') window.focus();
+    } catch (e) {}
+    // После закрытия оверлея рекламы в iframe мобильные браузеры часто не шлют
+    // window.focus обратно, хотя вкладка видима — сбрасываем устаревший blur.
+    if (typeof document !== 'undefined' && !document.hidden) {
+      setReason('blur', false);
+    }
+  }
+
   // Реклама только в логических паузах (между заходами). Возвращает Promise, который
   // разрешается, когда игру можно продолжать. Пауза звука и игры — с самого вызова
-  // (реклама грузится не сразу) и до onClose/onError, что бы ни было с фокусом.
+  // (реклама грузится не сразу) и до onClose/onError/onOffline, что бы ни было с фокусом.
   function fullscreenAd() {
     if (!ysdk) return Promise.resolve(false);
     return new Promise(res => {
+      let done = false;
+      const finish = shown => {
+        if (done) return;
+        done = true;
+        finishAd();
+        res(!!shown);
+      };
       setReason('ad', true);
-      ysdk.adv.showFullscreenAdv({ callbacks: {
-        onClose: shown => { setReason('ad', false); res(shown); },
-        onError: () => { setReason('ad', false); res(false); },
-      } });
+      try {
+        ysdk.adv.showFullscreenAdv({ callbacks: {
+          onClose: shown => finish(shown),
+          onError: () => finish(false),
+          onOffline: () => finish(false),
+        } });
+      } catch (e) {
+        finish(false);
+      }
     });
   }
 
   // Ролик за награду: true, если награду нужно выдать.
+  // Локальный confirm допустим только на localhost/file: на площадке при отказе/таймауте
+  // SDK игрок не должен видеть русское системное окно и получать бесплатные награды.
   function rewarded() {
-    if (!ysdk) return Promise.resolve(confirm('[локально] Засчитать просмотр рекламы?'));
+    if (!ysdk) {
+      if (!isLocalDev() || typeof confirm !== 'function') return Promise.resolve(false);
+      return Promise.resolve(confirm('[локально] Засчитать просмотр рекламы?'));
+    }
     return new Promise(res => {
-      let got = false;
+      let got = false, done = false;
+      const finish = ok => {
+        if (done) return;
+        done = true;
+        finishAd();
+        res(!!ok);
+      };
       setReason('ad', true);
-      ysdk.adv.showRewardedVideo({ callbacks: {
-        onRewarded: () => { got = true; },
-        onClose: () => { setReason('ad', false); res(got); },
-        onError: () => { setReason('ad', false); res(false); },
-      } });
+      try {
+        ysdk.adv.showRewardedVideo({ callbacks: {
+          onRewarded: () => { got = true; },
+          onClose: () => finish(got),
+          onError: () => finish(false),
+        } });
+      } catch (e) {
+        finish(false);
+      }
     });
   }
 

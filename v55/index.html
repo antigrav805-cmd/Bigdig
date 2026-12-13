@@ -2,13 +2,15 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0">
 		<title>Big Dig</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
 	padding: 0;
 	border: 0;
+	touch-action: none;
+	overscroll-behavior: none;
 }
 
 html, body {
@@ -358,7 +360,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2891452,"index.wasm":1508095},"focusCanvas":true,"gdextensionLibs":["libbigdig.web.template_release.wasm32.nothreads.wasm"],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2827372,"index.wasm":1508095},"focusCanvas":true,"gdextensionLibs":["libbigdig.web.template_release.wasm32.nothreads.wasm"],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -371,11 +373,11 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusPercent = document.getElementById('status-percent');
 	const statusNotice = document.getElementById('status-notice');
 
-	// Локализуем подпись загрузки до старта движка по языку URL/браузера.
-	const ruLangs = ['ru', 'be', 'kk', 'uk', 'uz'];
+	// Локализуем подпись загрузки до старта движка по языку URL/браузера:
+	// по требованию Яндекс Игр (п. 2.14) русский только для 'ru', остальным — английский.
 	const urlLang = new URLSearchParams(location.search).get('lang');
 	const rawLang = (urlLang || navigator.language || 'en').slice(0, 2).toLowerCase();
-	statusLabel.textContent = ruLangs.includes(rawLang) ? 'Загрузка…' : 'Loading…';
+	statusLabel.textContent = rawLang === 'ru' ? 'Загрузка…' : 'Loading…';
 
 	let initializing = true;
 	let statusMode = '';
