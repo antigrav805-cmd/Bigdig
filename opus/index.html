@@ -280,6 +280,17 @@ body {
 		</div>
 
 		<script>
+// Номер сборки в адресе файлов игры: иначе браузер ещё минут десять показывает прошлую версию.
+// Метку подставляет tools/publish.sh; при запуске у себя она остаётся как есть.
+(function () {
+	const BUILD = '7e4d3d57';
+	const load = window.fetch;
+	window.fetch = function (url, opts) {
+		return load.call(this, typeof url === 'string' && /(^|\/)index\.(pck|wasm)$/.test(url) ? url + '?v=' + BUILD : url, opts);
+	};
+})();
+		</script>
+		<script>
 // Движок в конце каждого кадра спрашивает у видеокарты два значения, которые сам же и задал,
 // и ждёт ответа (на слабой видеокарте — до 15 мс). Запоминаем их и отвечаем сразу.
 (function () {
