@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0">
-		<title>Big Dig Opus</title>
+		<title>Big Dig: В поисках шлёпка</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -93,7 +93,7 @@ body {
 	animation: crocWaddle 0.72s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
-/* Вариант A («Переваливается в кроксах»): перевал влево-вправо ±5,5° с мягким подпрыгиванием и синхронной тенью */
+/* Вариант A («Переваливается в шлёпках»): перевал влево-вправо ±5,5° с мягким подпрыгиванием и синхронной тенью */
 @keyframes crocWaddle {
 	0%   { transform: translateY(0px) rotate(-5.5deg) scaleX(1.03) scaleY(0.96); }
 	25%  { transform: translateY(-9px) rotate(0deg) scaleX(0.97) scaleY(1.03); }
@@ -281,7 +281,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4288348,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":5378516,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -300,7 +300,7 @@ const engine = new Engine(GODOT_CONFIG);
 	const rawLang = (urlLang || navigator.language || 'en').slice(0, 2).toLowerCase();
 	const isRu = rawLang === 'ru';
 	const phrases = isRu
-		? ['Точим бур…', 'Ищем тапки…', 'Греем мотор…', 'Продуваем шахту…']
+		? ['Точим бур…', 'Ищем шлёпок…', 'Греем мотор…', 'Продуваем шахту…']
 		: ['Sharpening drill…', 'Finding slippers…', 'Warming engine…', 'Checking the shaft…'];
 	const readyText = isRu ? 'Почти готово…' : 'Almost ready…';
 	let phraseIdx = 0;
