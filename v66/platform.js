@@ -31,11 +31,33 @@ const Platform = (() => {
   const CLOUD_RETRY_MS = 30000;
   const CLOUD_RETRY_MAX = 3;
   const cloud = { bytes: 0, failures: 0, skipped: 0, lastError: '' };
+  // Облако в этом сеансе не прочиталось (сеть моргнула, SDK или игрок не поднялись) —
+  // что в нём лежит, неизвестно. До 22.12.2026 игра в таком случае начиналась с нуля
+  // или со старого местного сохранения и через 10 секунд затирала им облако: игрок
+  // терял всё из-за одного неудачного запроса. Теперь такие сохранения помечаются
+  // (blind), в облако не идут, пока оно не прочитано, а при следующем запуске
+  // побеждает то, где больше заходов, а не то, что записано позже.
+  let blind = false;
+  // Дольше ответа SDK не ждём: зависший запрос оставлял игрока на экране загрузки.
+  const SDK_INIT_TIMEOUT = 20000;
+  const CLOUD_READ_TIMEOUT = 8000;
+  // Реклама за это время не открылась и не ответила — снимаем паузу.
+  const AD_OPEN_TIMEOUT = 20000;
   const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
   const bytesOf = obj => {
     const s = JSON.stringify(obj);
     return encoder ? encoder.encode(s).length : s.length * 3;
   };
+
+  // Обещание с пределом ожидания: не ответило за ms — считаем ошибкой.
+  function withTimeout(promise, ms, what) {
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error(`${what}: нет ответа ${ms / 1000} с`)), ms);
+      Promise.resolve(promise).then(
+        v => { clearTimeout(t); res(v); },
+        e => { clearTimeout(t); rej(e); });
+    });
+  }
 
   function loadScript(src, timeout) {
     return new Promise(res => {
@@ -123,11 +145,12 @@ const Platform = (() => {
   async function init() {
     if (await loadScript('/sdk.js', 5000) && window.YaGames) {
       try {
-        ysdk = await YaGames.init();
+        ysdk = await withTimeout(YaGames.init(), SDK_INIT_TIMEOUT, 'SDK');
         ysdk.on('game_api_pause', () => setReason('sdk', true));
         ysdk.on('game_api_resume', () => setReason('sdk', false));
         // Нужны только облачные сохранения: имя и аватар не спрашиваем.
-        try { player = await ysdk.getPlayer({ scopes: false }); } catch (e) { player = null; }
+        try { player = await withTimeout(ysdk.getPlayer({ scopes: false }), CLOUD_READ_TIMEOUT, 'игрок'); }
+        catch (e) { console.warn('[Platform] игрок SDK не получен, облака в этом сеансе нет', e); player = null; }
       } catch (e) { console.warn('SDK init failed', e); ysdk = null; }
     }
     if (typeof document !== 'undefined' && document.hidden) {
@@ -173,22 +196,36 @@ const Platform = (() => {
     }
   }
 
+  // Сторож рекламы: SDK не открыл ролик и не ответил за AD_OPEN_TIMEOUT — игра идёт
+  // дальше, а не стоит на паузе навсегда. Открытый ролик сторож не трогает, сколько бы
+  // он ни шёл; открылся с опозданием — игра снова на паузе до его закрытия.
+  // Запоздалый ответ прошлого ролика паузу нового не снимает (adSeq).
+  let adSeq = 0;
+  function adWatchdog(giveUp) {
+    const me = ++adSeq;
+    let timer = setTimeout(() => { timer = null; giveUp(); }, AD_OPEN_TIMEOUT);
+    const stop = () => { if (timer !== null) { clearTimeout(timer); timer = null; } };
+    return {
+      onOpen: () => { stop(); setReason('ad', true); },
+      end: () => { stop(); if (me === adSeq) finishAd(); },
+    };
+  }
+
   // Реклама только в логических паузах (между заходами). Возвращает Promise, который
   // разрешается, когда игру можно продолжать. Пауза звука и игры — с самого вызова
   // (реклама грузится не сразу) и до onClose/onError/onOffline, что бы ни было с фокусом.
   function fullscreenAd() {
     if (!ysdk) return Promise.resolve(false);
     return new Promise(res => {
-      let done = false;
       const finish = shown => {
-        if (done) return;
-        done = true;
-        finishAd();
+        watch.end();
         res(!!shown);
       };
+      const watch = adWatchdog(() => finish(false));
       setReason('ad', true);
       try {
         ysdk.adv.showFullscreenAdv({ callbacks: {
+          onOpen: watch.onOpen,
           onClose: shown => finish(shown),
           onError: () => finish(false),
           onOffline: () => finish(false),
@@ -208,16 +245,16 @@ const Platform = (() => {
       return Promise.resolve(confirm('[локально] Засчитать просмотр рекламы?'));
     }
     return new Promise(res => {
-      let got = false, done = false;
+      let got = false;
       const finish = ok => {
-        if (done) return;
-        done = true;
-        finishAd();
+        watch.end();
         res(!!ok);
       };
+      const watch = adWatchdog(() => finish(false));
       setReason('ad', true);
       try {
         ysdk.adv.showRewardedVideo({ callbacks: {
+          onOpen: watch.onOpen,
           onRewarded: () => { got = true; },
           onClose: () => finish(got),
           onError: () => finish(false),
@@ -228,7 +265,22 @@ const Platform = (() => {
     });
   }
 
-  // Сохранение: в облако Яндекса (если есть игрок) и всегда в localStorage — что новее, то и берём.
+  const readCloud = async () =>
+    (await withTimeout(player.getData([SAVE_KEY]), CLOUD_READ_TIMEOUT, 'облако'))[SAVE_KEY] || null;
+  // Насколько далеко зашло сохранение: число заходов только растёт.
+  const progressOf = d => (d && Number(d.runs)) || 0;
+  // Облачное и местное: обычно — что новее. Местное записано вслепую (облака тогда не
+  // видели) — где больше заходов. «Начать заново» (без version) — всегда по времени.
+  function pickSave(local, cloudSave) {
+    if (!local || !cloudSave) return cloudSave || local || null;
+    if (local.blind && local.version && progressOf(local) !== progressOf(cloudSave)) {
+      return progressOf(local) > progressOf(cloudSave) ? local : cloudSave;
+    }
+    return (cloudSave.t || 0) >= (local.t || 0) ? cloudSave : local;
+  }
+
+  // Сохранение: в облако Яндекса (если есть игрок) и всегда в localStorage — что новее, то и
+  // берём (pickSave).
   async function load() {
     // Для автора игры: index.html?reset=1 начинает с нуля. Только без SDK,
     // то есть локально — у игроков на площадке параметр ничего не делает.
@@ -243,12 +295,30 @@ const Platform = (() => {
     }
     let local = null, cloudSave = null;
     try { local = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
+    blind = true;
     if (player) {
-      try { cloudSave = (await player.getData([SAVE_KEY]))[SAVE_KEY] || null; }
+      try { cloudSave = await readCloud(); blind = false; }
       catch (e) { console.warn('[Platform] облако: сохранение не прочитано, берём localStorage', e); }
     }
-    if (local && cloudSave) return (cloudSave.t || 0) >= (local.t || 0) ? cloudSave : local;
-    return cloudSave || local || null;
+    return pickSave(local, cloudSave);
+  }
+
+  // Облако не прочиталось при запуске: прежде чем писать в него, читаем ещё раз. Пусто
+  // или там не больше заходов, чем у нас, — пишем как обычно. Там больше — не трогаем:
+  // это прогресс игрока, следующий запуск возьмёт его.
+  let checking = false;
+  async function recheckCloud() {
+    if (checking) return;
+    checking = true;
+    try {
+      const there = await readCloud();
+      if (progressOf(there) <= progressOf(pending)) blind = false;
+      else console.warn('[Platform] в облаке прогресс больше местного: облако не трогаем до следующего запуска');
+    } catch (e) {
+      console.warn('[Platform] облако всё ещё не читается, сохраняем только в localStorage', e);
+    }
+    checking = false;
+    if (!blind) flushSave();
   }
 
   let saveTimer = null, pending = null;
@@ -256,7 +326,9 @@ const Platform = (() => {
     clearTimeout(saveTimer);
     saveTimer = null;
     if (!player || !pending) return;
+    if (blind) { recheckCloud(); return; }
     const d = pending;
+    delete d.blind;
     pending = null;
     const payload = { [SAVE_KEY]: d };
     const bytes = bytesOf(payload);
@@ -292,6 +364,7 @@ const Platform = (() => {
 
   function save(data, now = false) {
     data.t = Date.now();
+    if (blind) data.blind = 1;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); }
     catch (e) { console.error('[Platform] localStorage: сохранение не записано', e); }
     if (!player) return;
