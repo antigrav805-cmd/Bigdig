@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0">
+		<title>Big Dig Opus</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	touch-action: none;
+	overscroll-behavior: none;
+}
+
+html, body {
+	width: 100%;
+	height: 100%;
+	background-color: #1b1520;
+}
+
+body {
+	color: #f4f1ea;
+	overflow: hidden;
+	touch-action: none;
+	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	padding: 24px;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	background: #1b1520;
+	transition: opacity 240ms ease-out;
+}
+
+#status.hidden {
+	opacity: 0;
+	pointer-events: none;
+}
+
+#status-stage {
+	position: relative;
+	width: min(320px, 82vw, 52vh);
+	height: min(320px, 82vw, 52vh);
+	display: flex;
+	justify-content: center;
+	align-items: center;
+}
+
+.floor-shadow {
+	position: absolute;
+	bottom: 10%;
+	left: 50%;
+	width: 48%;
+	height: 7.5%;
+	border-radius: 50%;
+	background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0) 72%);
+	transform: translateX(-50%);
+	z-index: 1;
+	pointer-events: none;
+	animation: shadowWaddle 0.72s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+#status-splash {
+	position: relative;
+	z-index: 2;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	display: block;
+	pointer-events: none;
+	transform-origin: 50% 82%;
+	will-change: transform;
+	animation: crocWaddle 0.72s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+/* Вариант A («Переваливается в кроксах»): перевал влево-вправо ±5,5° с мягким подпрыгиванием и синхронной тенью */
+@keyframes crocWaddle {
+	0%   { transform: translateY(0px) rotate(-5.5deg) scaleX(1.03) scaleY(0.96); }
+	25%  { transform: translateY(-9px) rotate(0deg) scaleX(0.97) scaleY(1.03); }
+	50%  { transform: translateY(0px) rotate(5.5deg) scaleX(1.03) scaleY(0.96); }
+	75%  { transform: translateY(-9px) rotate(0deg) scaleX(0.97) scaleY(1.03); }
+	100% { transform: translateY(0px) rotate(-5.5deg) scaleX(1.03) scaleY(0.96); }
+}
+
+@keyframes shadowWaddle {
+	0%, 50%, 100% { transform: translateX(-50%) scaleX(1.06) scaleY(1); opacity: 0.9; }
+	25%, 75%      { transform: translateX(-50%) scaleX(0.74) scaleY(0.82); opacity: 0.48; }
+}
+
+/* Уход маскота вниз («полез копать!») в момент готовности первого кадра игры */
+#status.diving #status-splash {
+	animation: mascotDive 280ms cubic-bezier(0.55, 0.05, 0.75, 0.25) forwards;
+}
+
+#status.diving .floor-shadow {
+	animation: shadowDive 220ms ease-out forwards;
+}
+
+@keyframes mascotDive {
+	0% { transform: translateY(0) scaleX(1.08) scaleY(0.88); opacity: 1; }
+	30% { transform: translateY(-10px) scaleX(0.92) scaleY(1.08); opacity: 1; }
+	100% { transform: translateY(140px) scaleX(0.84) scaleY(1.14); opacity: 0; }
+}
+
+@keyframes shadowDive {
+	0% { transform: translateX(-50%) scale(1); opacity: 0.9; }
+	100% { transform: translateX(-50%) scale(0.2); opacity: 0; }
+}
+
+#status-progress-wrap {
+	margin-top: 8px;
+	width: min(296px, 76vw);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+#status-bar {
+	position: relative;
+	width: 100%;
+	height: 14px;
+	border-radius: 5px;
+	background:
+		radial-gradient(circle at 18% 45%, rgba(42, 24, 15, 0.55) 0 1.4px, transparent 1.6px),
+		radial-gradient(circle at 64% 68%, rgba(126, 86, 58, 0.42) 0 1.3px, transparent 1.5px),
+		linear-gradient(180deg, #6a4630 0%, #5b3b28 52%, #442b1c 100%);
+	background-size: 26px 14px, 34px 14px, 100% 100%;
+	border: 1.5px solid #2b1d2f;
+	box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.48);
+	overflow: visible;
+}
+
+#status-fill {
+	position: relative;
+	height: 100%;
+	width: 0%;
+	min-width: 10px;
+	border-radius: 3px 2px 2px 3px;
+	background: linear-gradient(180deg, #211828 0%, #140f1a 60%, #261d2e 100%);
+	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.72);
+	transition: width 140ms ease-out;
+}
+
+#status-fill::after {
+	content: '';
+	position: absolute;
+	left: 3px;
+	right: 2px;
+	top: 50%;
+	height: 3px;
+	transform: translateY(-50%);
+	border-radius: 999px;
+	background: linear-gradient(90deg, #b86d16 0%, #edab4a 72%, #ffe094 100%);
+	box-shadow: 0 0 8px rgba(237, 171, 74, 0.55);
+	pointer-events: none;
+}
+
+#status-bar.indeterminate #status-fill {
+	width: 26%;
+	transition: none;
+	animation: drillSlide 1.35s ease-in-out infinite;
+}
+
+@keyframes drillSlide {
+	0% { transform: translateX(0%); }
+	50% { transform: translateX(265%); }
+	100% { transform: translateX(0%); }
+}
+
+#status-drill-tip {
+	position: absolute;
+	right: -15px;
+	top: 50%;
+	width: 22px;
+	height: 18px;
+	transform: translateY(-50%);
+	filter: drop-shadow(0 0 6px rgba(237, 171, 74, 0.72));
+	pointer-events: none;
+	animation: drillVibe 110ms linear infinite;
+}
+
+#status-bar.done #status-drill-tip {
+	animation: none;
+}
+
+@keyframes drillVibe {
+	0%, 100% { transform: translateY(calc(-50% - 0.6px)); }
+	50% { transform: translateY(calc(-50% + 0.6px)); }
+}
+
+#status-meta {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 12px;
+	letter-spacing: 0.05em;
+	color: rgba(244, 241, 234, 0.68);
+}
+
+#status-percent {
+	font-variant-numeric: tabular-nums;
+	color: #edab4a;
+	font-weight: 600;
+}
+
+#status-notice {
+	display: none;
+	margin-top: 14px;
+	width: min(320px, 84vw);
+	box-sizing: border-box;
+	background: rgba(91, 45, 54, 0.88);
+	border-radius: 10px;
+	border: 1px solid rgba(237, 114, 114, 0.45);
+	color: #f3e4e4;
+	font-size: 13px;
+	line-height: 1.4;
+	overflow: hidden;
+	padding: 12px 14px;
+	text-align: center;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<style>html, body, #canvas { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }</style>
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<div id="status-stage">
+				<div class="floor-shadow" aria-hidden="true"></div>
+				<img id="status-splash" src="index.png" alt="">
+			</div>
+
+			<div id="status-progress-wrap">
+				<div id="status-bar" class="indeterminate">
+					<div id="status-fill">
+						<!-- Буровая головка на переднем крае выкопанной шахты -->
+						<svg id="status-drill-tip" viewBox="0 0 24 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+							<rect x="1" y="4" width="5" height="12" rx="1.5" fill="#2c3548" stroke="#edab4a" stroke-width="1.3"/>
+							<polygon points="6,3 23,10 6,17" fill="#edab4a"/>
+							<polygon points="6,10 23,10 6,17" fill="#c97b1e"/>
+							<path d="M9 5.5 L12 14.5 M13.5 7 L16 13 M17.8 8.6 L19.2 11.4" stroke="#1b1520" stroke-width="1.6" stroke-linecap="round"/>
+							<circle cx="22" cy="10" r="1.4" fill="#fff2c2"/>
+						</svg>
+					</div>
+				</div>
+				<div id="status-meta">
+					<span id="status-label">Loading…</span>
+					<span id="status-percent">0%</span>
+				</div>
+			</div>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4288348,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgressWrap = document.getElementById('status-progress-wrap');
+	const statusBar = document.getElementById('status-bar');
+	const statusFill = document.getElementById('status-fill');
+	const statusLabel = document.getElementById('status-label');
+	const statusPercent = document.getElementById('status-percent');
+	const statusNotice = document.getElementById('status-notice');
+
+	// Локализуем подпись загрузки до старта движка по языку URL/браузера:
+	// по требованию Яндекс Игр (п. 2.14) русский только для 'ru', остальным — английский.
+	const urlLang = new URLSearchParams(location.search).get('lang');
+	const rawLang = (urlLang || navigator.language || 'en').slice(0, 2).toLowerCase();
+	const isRu = rawLang === 'ru';
+	const phrases = isRu
+		? ['Точим бур…', 'Ищем тапки…', 'Греем мотор…', 'Продуваем шахту…']
+		: ['Sharpening drill…', 'Finding slippers…', 'Warming engine…', 'Checking the shaft…'];
+	const readyText = isRu ? 'Почти готово…' : 'Almost ready…';
+	let phraseIdx = 0;
+	statusLabel.textContent = phrases[0];
+
+	let initializing = true;
+	let statusMode = '';
+	let engineStarted = false;
+	let gameReady = !!window.__bigdigReady;
+	let hiddenDone = false;
+	let phraseTimer = null;
+	let readyFallbackTimer = null;
+
+	function stopPhraseTimer() {
+		if (phraseTimer !== null) {
+			clearInterval(phraseTimer);
+			phraseTimer = null;
+		}
+	}
+
+	function clearReadyTimers() {
+		stopPhraseTimer();
+		if (readyFallbackTimer !== null) {
+			clearTimeout(readyFallbackTimer);
+			readyFallbackTimer = null;
+		}
+	}
+
+	function hideWithDive() {
+		if (hiddenDone) {
+			return;
+		}
+		hiddenDone = true;
+		initializing = false;
+		clearReadyTimers();
+		statusOverlay.classList.add('diving');
+		setTimeout(() => {
+			statusOverlay.classList.add('hidden');
+			setTimeout(() => statusOverlay.remove(), 300);
+		}, 140);
+	}
+
+	function onBigDigReady() {
+		gameReady = true;
+		if (engineStarted) {
+			hideWithDive();
+		}
+	}
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			hideWithDive();
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgressWrap.style.display = mode === 'progress' ? 'flex' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		clearReadyTimers();
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		phraseTimer = setInterval(() => {
+			phraseIdx = (phraseIdx + 1) % phrases.length;
+			statusLabel.textContent = phrases[phraseIdx];
+		}, 1500);
+		// Слушаем готовность сцены Godot до запуска движка, чтобы не пропустить
+		// событие, если оно придёт в тот же тик, что и resolve startGame().
+		window.addEventListener('bigdig-ready', onBigDigReady, { once: true });
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					const pct = Math.min(100, Math.max(0, Math.round((current / total) * 100)));
+					statusBar.classList.remove('indeterminate');
+					statusFill.style.width = pct + '%';
+					statusPercent.textContent = pct + '%';
+				} else {
+					statusBar.classList.add('indeterminate');
+					statusFill.style.width = '';
+					statusPercent.textContent = '…';
+				}
+			},
+		}).then(() => {
+			engineStarted = true;
+			stopPhraseTimer();
+			statusBar.classList.remove('indeterminate');
+			statusBar.classList.add('done');
+			statusFill.style.width = '100%';
+			statusPercent.textContent = '100%';
+			statusLabel.textContent = readyText;
+			if (gameReady || window.__bigdigReady) {
+				hideWithDive();
+			} else {
+				// Страховка: если игра по какой-то причине не пришлёт bigdig-ready,
+				// экран загрузки всё равно уйдёт и не заблокирует сцену навсегда.
+				readyFallbackTimer = setTimeout(hideWithDive, 15000);
+			}
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+

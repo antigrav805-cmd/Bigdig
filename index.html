@@ -18,6 +18,8 @@
   .new { color:#121216; background:var(--accent); border-radius:6px; padding:1px 7px; font-size:12px; font-weight:700; margin-left:6px; }
   .date { color:var(--muted); font-size:13px; white-space:nowrap; }
   .notes { color:var(--muted); font-size:14px; margin-top:6px; }
+  .v.opus { border-color:#5b4a2c; }
+  .sec { font-size:16px; margin:28px 0 12px; color:var(--muted); font-weight:600; }
   .tip { color:var(--muted); font-size:13px; margin-top:28px; }
 </style>
 </head>
@@ -25,6 +27,12 @@
 <main>
   <h1>Big Dig</h1>
   <p class="sub">Тестовые сборки. Новая версия — сверху. Играть можно в трёх последних, ниже — история изменений. Первая загрузка около 15 МБ, лучше по Wi-Fi.</p>
+  <!-- Отдельная игра, не сборка Big Dig: в список версий и правило «последние три» не входит. -->
+  <a class="v opus" href="opus/">
+    <div class="row"><span class="name">Big Dig: версия Опуса<span class="new">проба</span></span><span class="date">22.12.2026</span></div>
+    <div class="notes">Другая игра с тем же героем, сделанная с нуля: короткие заходы, серии, карточки, семь слоёв до ядра. Сохранение своё, прогресс обычной Big Dig не тронет. Управление: веди пальцем, вторым пальцем или кнопкой — форсаж.</div>
+  </a>
+  <h2 class="sec">Сборки Big Dig</h2>
   <div id="list"></div>
   <p class="tip">Управление: касание левой и правой половины экрана — руль. Если игра не обновилась, обновите страницу.</p>
 </main>
