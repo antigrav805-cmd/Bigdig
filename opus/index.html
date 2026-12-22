@@ -283,7 +283,7 @@ body {
 // Номер сборки в адресе файлов игры: иначе браузер ещё минут десять показывает прошлую версию.
 // Метку подставляет tools/publish.sh; при запуске у себя она остаётся как есть.
 (function () {
-	const BUILD = '5d0b4aac';
+	const BUILD = '8ffc9ec8';
 	const load = window.fetch;
 	window.fetch = function (url, opts) {
 		return load.call(this, typeof url === 'string' && /(^|\/)index\.(pck|wasm)$/.test(url) ? url + '?v=' + BUILD : url, opts);
@@ -295,6 +295,8 @@ body {
 // а пока игра стоит в мастерской и её не трогают — около 30. Точек — не больше, чем нужно глазу.
 (function () {
 	const raf = window.requestAnimationFrame.bind(window);
+	// в браузере выключено аппаратное ускорение: картинку считает процессор. Тогда — меньше точек и кадров
+	let soft = false;
 	let queue = [], on = false, n = 0, prev = 0, gap = 16.7, touched = 0;
 	const wake = () => { touched = performance.now(); };
 	for (const e of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown', 'resize']) window.addEventListener(e, wake, { capture: true, passive: true });
@@ -302,20 +304,28 @@ body {
 		if (prev) { const d = t - prev; if (d > 2 && d < 40) gap += (d - gap) * 0.05; }
 		prev = t; n++;
 		const rest = window.__calm && performance.now() - touched > 1500;
-		const every = Math.max(1, Math.round((1000 / gap) / (rest ? 35 : 80)));
+		const every = Math.max(1, Math.round((1000 / gap) / (rest ? (soft ? 15 : 35) : (soft ? 45 : 80))));
 		if (n % every === 0) { const q = queue; queue = []; on = false; for (const f of q) f(t); if (queue.length && !on) { on = true; raf(tick); } }
 		else raf(tick);
 	};
 	window.requestAnimationFrame = (f) => { queue.push(f); if (!on) { on = true; raf(tick); } return 1; };
 	const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio') || Object.getOwnPropertyDescriptor(Window.prototype, 'devicePixelRatio');
-	const MAX = 3.4e6;
 	if (real && real.get) Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get() {
 		const r = real.get.call(window) || 1, px = window.innerWidth * window.innerHeight * r * r;
-		return px > MAX ? r * Math.sqrt(MAX / px) : r;
+		const max = soft ? 0.9e6 : 3.4e6;
+		return px > max ? r * Math.sqrt(max / px) : r;
 	} });
 	// игра рисует кадр целиком, хранить прошлый незачем: без этого браузер каждый раз делает лишнюю копию
 	const get = HTMLCanvasElement.prototype.getContext;
-	HTMLCanvasElement.prototype.getContext = function (kind, o) { return get.call(this, kind, kind === 'webgl2' && o ? Object.assign({}, o, { preserveDrawingBuffer: false }) : o); };
+	HTMLCanvasElement.prototype.getContext = function (kind, o) {
+		const gl = get.call(this, kind, kind === 'webgl2' && o ? Object.assign({}, o, { preserveDrawingBuffer: false }) : o);
+		if (gl && kind === 'webgl2' && !soft) {
+			const info = gl.getExtension('WEBGL_debug_renderer_info');
+			soft = /warp|swiftshader|basic render|llvmpipe|software/i.test(info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '');
+			window.__soft = soft;
+		}
+		return gl;
+	};
 })();
 		</script>
 		<script>
