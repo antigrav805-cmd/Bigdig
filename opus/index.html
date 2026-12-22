@@ -279,9 +279,32 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
+		<script>
+// Движок в конце каждого кадра спрашивает у видеокарты два значения, которые сам же и задал,
+// и ждёт ответа (на слабой видеокарте — до 15 мс). Запоминаем их и отвечаем сразу.
+(function () {
+	if (typeof WebGL2RenderingContext === 'undefined') return;
+	const P = WebGL2RenderingContext.prototype;
+	const SCISSOR_TEST = 3089, DRAW_FB_BINDING = 36006, READ_FB = 36008;
+	const state = new WeakMap();
+	const of = (gl) => { let s = state.get(gl); if (!s) { s = { scissor: false, fb: null }; state.set(gl, s); } return s; };
+	const wrap = (name, f) => { const old = P[name]; if (typeof old === 'function') P[name] = f(old); };
+	wrap('enable', (old) => function (cap) { if (cap === SCISSOR_TEST) of(this).scissor = true; return old.call(this, cap); });
+	wrap('disable', (old) => function (cap) { if (cap === SCISSOR_TEST) of(this).scissor = false; return old.call(this, cap); });
+	wrap('bindFramebuffer', (old) => function (target, fb) { if (target !== READ_FB) of(this).fb = fb; return old.call(this, target, fb); });
+	wrap('deleteFramebuffer', (old) => function (fb) { const s = of(this); if (fb && s.fb === fb) s.fb = null; return old.call(this, fb); });
+	wrap('getParameter', (old) => function (name) {
+		if (name === SCISSOR_TEST) return of(this).scissor;
+		if (name === DRAW_FB_BINDING) return of(this).fb;
+		return old.call(this, name);
+	});
+	// потеряли видеокарту (свернули вкладку на телефоне) — состояние начинается заново
+	window.addEventListener('webglcontextlost', (e) => { const gl = e.target && e.target.getContext && e.target.getContext('webgl2'); if (gl) state.delete(gl); }, true);
+})();
+		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":6047936,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":6059088,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
