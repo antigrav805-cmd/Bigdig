@@ -283,7 +283,7 @@ body {
 // Номер сборки в адресе файлов игры: иначе браузер ещё минут десять показывает прошлую версию.
 // Метку подставляет tools/publish.sh; при запуске у себя она остаётся как есть.
 (function () {
-	const BUILD = '02736944';
+	const BUILD = '6ef0c369';
 	const load = window.fetch;
 	window.fetch = function (url, opts) {
 		return load.call(this, typeof url === 'string' && /(^|\/)\w+\.(pck|wasm)$/.test(url) ? url + '?v=' + BUILD : url, opts);
@@ -353,14 +353,14 @@ body {
 		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":12697724,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":11724756,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
 // Игра едет частями: сразу — база и верх Земли, остальное — пока человек играет (scripts/stock.gd).
 // Имена и размеры частей подставляет tools/parts.py; без него частей нет, и вся игра лежит в index.pck.
 window.__stock = (function () {
-	const PARTS = {"deep": 7178152, "mars": 11301520};
+	const PARTS = {"deep": 7178152, "mars": 11301520, "summer": 478408, "winter": 958828};
 	const got = {};
 	const path = (n) => '/packs/' + n + '.pck';
 	function load(n) {
@@ -395,12 +395,16 @@ window.__stock = (function () {
 			p.put = true;
 			return 1;
 		},
-		// вернувшемуся игроку его часть нужна сразу: грузим её вместе с игрой
+		// база по времени года нужна всегда, а вернувшемуся игроку — ещё и его часть: грузим их вместе с игрой
 		now: () => {
 			let d = {};
 			try { d = JSON.parse(localStorage.getItem('bigdig_opus') || '{}'); } catch (e) { /* хранилище закрыто */ }
 			const up = d.up || {}, bought = (up.dig | 0) + (up.arms | 0) + (up.body | 0);
 			const need = d.planet > 1 ? ['deep', 'mars'] : d.planet === 1 ? ['mars'] : d.layer > 1 || bought >= 30 ? ['deep'] : [];
+			// ?season=summer в адресе показывает другое время года; иначе — по календарю
+			window.__season = ['winter', 'spring', 'summer', 'autumn'].indexOf(new URLSearchParams(location.search).get('season'));
+			const cold = window.__season < 0 ? [11, 0, 1].includes(new Date().getMonth()) : window.__season === 0;
+			if (!((d.planet | 0) % 2)) need.push(cold ? 'winter' : 'summer');
 			const jobs = need.filter((n) => PARTS[n]).map((n) => {
 				GODOT_CONFIG.fileSizes[n + '.pck'] = PARTS[n];
 				return engine.preloadFile(n + '.pck', path(n)).catch(() => {});
