@@ -283,7 +283,7 @@ body {
 // Номер сборки в адресе файлов игры: иначе браузер ещё минут десять показывает прошлую версию.
 // Метку подставляет tools/publish.sh; при запуске у себя она остаётся как есть.
 (function () {
-	const BUILD = '8bc84466';
+	const BUILD = '68f86500';
 	const load = window.fetch;
 	window.fetch = function (url, opts) {
 		return load.call(this, typeof url === 'string' && /(^|\/)index\.(pck|wasm)$/.test(url) ? url + '?v=' + BUILD : url, opts);
