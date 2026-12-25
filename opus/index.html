@@ -283,10 +283,10 @@ body {
 // Номер сборки в адресе файлов игры: иначе браузер ещё минут десять показывает прошлую версию.
 // Метку подставляет tools/publish.sh; при запуске у себя она остаётся как есть.
 (function () {
-	const BUILD = '229a8451';
+	const BUILD = '02736944';
 	const load = window.fetch;
 	window.fetch = function (url, opts) {
-		return load.call(this, typeof url === 'string' && /(^|\/)index\.(pck|wasm)$/.test(url) ? url + '?v=' + BUILD : url, opts);
+		return load.call(this, typeof url === 'string' && /(^|\/)\w+\.(pck|wasm)$/.test(url) ? url + '?v=' + BUILD : url, opts);
 	};
 })();
 		</script>
@@ -353,9 +353,63 @@ body {
 		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":31172228,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":12697724,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
+
+// Игра едет частями: сразу — база и верх Земли, остальное — пока человек играет (scripts/stock.gd).
+// Имена и размеры частей подставляет tools/parts.py; без него частей нет, и вся игра лежит в index.pck.
+window.__stock = (function () {
+	const PARTS = {"deep": 7178152, "mars": 11301520};
+	const got = {};
+	const path = (n) => '/packs/' + n + '.pck';
+	function load(n) {
+		const s = got[n];
+		if (!PARTS[n] || (s && !s.again)) return;
+		const p = got[n] = { k: 0, buf: null, lost: false, again: false, put: false };
+		fetch(n + '.pck').then(async (r) => {
+			if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+			const reader = r.body.getReader(), buf = new Uint8Array(PARTS[n]);
+			let at = 0;
+			for (;;) {
+				const c = await reader.read();
+				if (c.done) break;
+				buf.set(c.value, at);
+				at += c.value.length;
+				p.k = Math.min(0.99, at / PARTS[n]);
+			}
+			if (at !== PARTS[n]) throw new Error('оборвалось');
+			p.buf = buf;
+			p.k = 1;
+		}).catch((e) => { console.warn('часть ' + n + ': ' + e.message); p.lost = true; setTimeout(() => { p.again = true; }, 3000); });
+	}
+	return {
+		load,
+		share: (n) => !got[n] ? 0 : got[n].lost ? -1 : got[n].k,
+		put: (n) => {
+			const p = got[n];
+			if (!p || p.put) return p ? 1 : 0;
+			if (!p.buf) return 0;
+			engine.copyToFS(path(n), p.buf);
+			p.buf = null;
+			p.put = true;
+			return 1;
+		},
+		// вернувшемуся игроку его часть нужна сразу: грузим её вместе с игрой
+		now: () => {
+			let d = {};
+			try { d = JSON.parse(localStorage.getItem('bigdig_opus') || '{}'); } catch (e) { /* хранилище закрыто */ }
+			const up = d.up || {}, bought = (up.dig | 0) + (up.arms | 0) + (up.body | 0);
+			const need = d.planet > 1 ? ['deep', 'mars'] : d.planet === 1 ? ['mars'] : d.layer > 1 || bought >= 30 ? ['deep'] : [];
+			const jobs = need.filter((n) => PARTS[n]).map((n) => {
+				GODOT_CONFIG.fileSizes[n + '.pck'] = PARTS[n];
+				return engine.preloadFile(n + '.pck', path(n)).catch(() => {});
+			});
+			const start = engine.start;
+			engine.start = function (o) { return Promise.all(jobs).then(() => start.call(engine, o)); };
+		},
+	};
+})();
 
 (function () {
 	const statusOverlay = document.getElementById('status');
@@ -505,6 +559,7 @@ const engine = new Engine(GODOT_CONFIG);
 		// Слушаем готовность сцены Godot до запуска движка, чтобы не пропустить
 		// событие, если оно придёт в тот же тик, что и resolve startGame().
 		window.addEventListener('bigdig-ready', onBigDigReady, { once: true });
+		window.__stock.now();
 		engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
