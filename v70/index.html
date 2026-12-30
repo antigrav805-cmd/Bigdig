@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0">
+		<title>Big Dig Pixel</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	touch-action: none;
+	overscroll-behavior: none;
+}
+
+html, body {
+	width: 100%;
+	height: 100%;
+	background-color: #1b1520;
+}
+
+body {
+	color: #f4f1ea;
+	overflow: hidden;
+	touch-action: none;
+	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	padding: 24px;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	background: #1b1520;
+	transition: opacity 240ms ease-out;
+}
+
+#status.hidden {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* Пиксельный экран загрузки: один лист рисунков (index.png), его рисует
+   tools/pixel_art/make_boot.py; числа ниже — клетки этого листа. --p — сторона
+   клетки, всегда целое число точек экрана (ставит скрипт внизу страницы). */
+#scene {
+	--p: 2px;
+	width: calc(148 * var(--p));
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.px {
+	background-image: url("index.png");
+	background-repeat: no-repeat;
+	background-size: calc(400 * var(--p)) calc(190 * var(--p));
+	image-rendering: pixelated;
+}
+
+#status-stage {
+	width: calc(80 * var(--p));
+	height: calc(96 * var(--p));
+	overflow: hidden;
+}
+
+/* Крот переступает: четыре нарисованных кадра, без поворотов и сжатия. */
+#status-mole {
+	width: calc(400 * var(--p));
+	height: calc(100 * var(--p));
+	animation: moleStep 0.72s steps(4) infinite;
+}
+
+@keyframes moleStep {
+	from { transform: translateX(0); }
+	to   { transform: translateX(-80%); }
+}
+
+/* Игра готова: подпрыгнул и ушёл вниз за доску. */
+#status.diving #status-mole {
+	animation: none;
+	transform: translateX(-80%);
+}
+
+#status.diving #status-fall {
+	animation: moleDive 240ms steps(8) 80ms forwards;
+}
+
+@keyframes moleDive {
+	from { transform: translateY(0); }
+	to   { transform: translateY(calc(96 * var(--p))); }
+}
+
+#status-board {
+	width: calc(92 * var(--p));
+	height: calc(6 * var(--p));
+	background-position: 0 calc(-100 * var(--p));
+}
+
+/* Полоса: бур идёт сквозь породу, за ним остаётся ход. Цвета фона видны,
+   только если лист рисунков не загрузился. */
+#status-bar {
+	position: relative;
+	margin-top: calc(12 * var(--p));
+	width: calc(132 * var(--p));
+	height: calc(14 * var(--p));
+	background-color: #4d5861;
+	background-position: 0 calc(-107 * var(--p));
+}
+
+#status-fill {
+	position: absolute;
+	left: calc(3 * var(--p));
+	top: calc(3 * var(--p));
+	width: 0;
+	height: calc(8 * var(--p));
+	background-color: #f1c75a;
+	background-position: 0 calc(-122 * var(--p));
+}
+
+#status-drill {
+	position: absolute;
+	left: calc(3 * var(--p));
+	top: calc(2 * var(--p));
+	width: calc(14 * var(--p));
+	height: calc(10 * var(--p));
+	overflow: hidden;
+}
+
+#status-drill div {
+	width: calc(56 * var(--p));
+	height: 100%;
+	background-position: 0 calc(-131 * var(--p));
+	animation: drillSpin 0.24s steps(4) infinite;
+}
+
+@keyframes drillSpin {
+	from { transform: translateX(0); }
+	to   { transform: translateX(-100%); }
+}
+
+#status-meta {
+	position: relative;
+	margin-top: calc(6 * var(--p));
+	width: calc(132 * var(--p));
+	height: calc(9 * var(--p));
+}
+
+#status-label {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: calc(44 * var(--p));
+	height: calc(9 * var(--p));
+	background-position: 0 calc(-142 * var(--p));
+}
+
+#status-percent {
+	position: absolute;
+	right: 0;
+	top: 0;
+	display: flex;
+}
+
+#status-percent i {
+	width: calc(5 * var(--p));
+	height: calc(9 * var(--p));
+}
+
+/* Рисунков нет — те же слова обычным шрифтом. */
+#status-plain {
+	display: none;
+	position: absolute;
+	inset: 0;
+	text-align: center;
+	font-size: 14px;
+	color: #f0e6c8;
+}
+
+#status.noart #status-plain {
+	display: block;
+}
+
+#status.noart #status-stage,
+#status.noart #status-board {
+	visibility: hidden;
+}
+
+#status-notice {
+	display: none;
+	width: min(340px, 84vw);
+	box-sizing: border-box;
+	background: #39424a;
+	border: 4px solid #9c2b21;
+	color: #f0e6c8;
+	font-size: 14px;
+	line-height: 1.4;
+	overflow: hidden;
+	padding: 12px 14px;
+	text-align: center;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<script src="platform.js"></script><style>html, body, #canvas { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }</style>
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<div id="scene">
+				<div id="status-stage" aria-hidden="true"><div id="status-fall"><div id="status-mole" class="px"></div></div></div>
+				<div id="status-board" class="px" aria-hidden="true"></div>
+				<div id="status-bar" class="px" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+					<div id="status-fill" class="px"></div>
+					<div id="status-drill" aria-hidden="true"><div class="px"></div></div>
+				</div>
+				<div id="status-meta">
+					<div id="status-label" class="px" aria-hidden="true"></div>
+					<div id="status-percent" aria-hidden="true"></div>
+					<div id="status-plain"></div>
+				</div>
+			</div>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":2759616,"index.wasm":1350802},"focusCanvas":true,"gdextensionLibs":["libbigdig.web.template_release.wasm32.nothreads.wasm"],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const scene = document.getElementById('scene');
+	const statusBar = document.getElementById('status-bar');
+	const statusFill = document.getElementById('status-fill');
+	const statusDrill = document.getElementById('status-drill');
+	const statusLabel = document.getElementById('status-label');
+	const statusPercent = document.getElementById('status-percent');
+	const statusPlain = document.getElementById('status-plain');
+	const statusNotice = document.getElementById('status-notice');
+
+	// Локализуем подпись загрузки до старта движка по языку URL/браузера:
+	// по требованию Яндекс Игр (п. 2.14) русский только для 'ru', остальным — английский.
+	const urlLang = new URLSearchParams(location.search).get('lang');
+	const rawLang = (urlLang || navigator.language || 'en').slice(0, 2).toLowerCase();
+	const isRu = rawLang === 'ru';
+	document.documentElement.lang = isRu ? 'ru' : 'en';
+	// Строки листа рисунков: «Загрузка» / Loading, пока качаются файлы,
+	// и «Запуск» / Starting, пока игра собирается из скачанного.
+	const words = isRu ? { load: 'Загрузка', start: 'Запуск' } : { load: 'Loading', start: 'Starting' };
+	const wordRow = { load: isRu ? 0 : 1, start: isRu ? 2 : 3 };
+	const TRACK = 126; // длина хода внутри рамы, клеток
+	const TIP = 14; // длина бура
+	let word = 'load';
+	let percent = -1; // -1 — размер ещё не известен
+
+	// Клетка — целое число точек экрана: иначе пиксели разной толщины.
+	function fitScene() {
+		const dpr = window.devicePixelRatio || 1;
+		const k = Math.floor(Math.min(window.innerWidth * dpr / 156, window.innerHeight * dpr / 176, 5 * dpr));
+		scene.style.setProperty('--p', (Math.max(1, k) / dpr) + 'px');
+	}
+
+	function cells(n) {
+		return 'calc(' + n + ' * var(--p))';
+	}
+
+	function drawStatus() {
+		const at = Math.round((TRACK - TIP) * Math.max(0, percent) / 100);
+		statusFill.style.width = cells(at);
+		statusDrill.style.left = cells(3 + at);
+		statusLabel.style.backgroundPosition = '0 ' + cells(-(142 + 9 * wordRow[word]));
+		const text = percent < 0 ? '' : percent + '%';
+		while (statusPercent.firstChild) {
+			statusPercent.removeChild(statusPercent.firstChild);
+		}
+		for (const ch of text) {
+			const sign = document.createElement('i');
+			sign.className = 'px';
+			sign.style.backgroundPosition = cells(-(80 + 5 * '0123456789%'.indexOf(ch))) + ' ' + cells(-142);
+			statusPercent.appendChild(sign);
+		}
+		statusPlain.textContent = words[word] + (text ? ' ' + text : '');
+		if (percent >= 0) {
+			statusBar.setAttribute('aria-valuenow', String(percent));
+		}
+	}
+
+	// Движок сообщает только про index.wasm и index.pck, а это десятая часть
+	// загрузки: дальше он молча тянет большие библиотеки (side.wasm, буровое
+	// ядро). Полоса доходила до 100 % за секунду и стояла. Здесь их байты
+	// считаются на лету; размер берётся из ответа сервера, до него и у сжатых
+	// ответов — примерный (для полосы хватает).
+	const libs = {};
+	const LIB_GUESS = { side: 36000000, other: 1150000 };
+	const base = { loaded: 0, total: 0 };
+	Object.values(GODOT_CONFIG['fileSizes'] || {}).forEach((n) => {
+		base.total += n;
+	});
+	if ((GODOT_CONFIG['gdextensionLibs'] || []).length > 0) {
+		libs[GODOT_CONFIG['executable'] + '.side.wasm'] = { loaded: 0, total: LIB_GUESS.side, done: false };
+		GODOT_CONFIG['gdextensionLibs'].forEach((name) => {
+			libs[name.split('/').pop()] = { loaded: 0, total: LIB_GUESS.other, done: false };
+		});
+	}
+
+	function updatePercent() {
+		let loaded = base.loaded;
+		let total = base.total;
+		let done = base.total > 0 && base.loaded >= base.total;
+		Object.values(libs).forEach((lib) => {
+			total += lib.total;
+			loaded += lib.done ? lib.total : Math.min(lib.loaded, lib.total * 0.99);
+			done = done && lib.done;
+		});
+		if (total <= 0) {
+			return;
+		}
+		// Назад полоса не ходит, 100 % — когда пришло действительно всё.
+		const next = done ? 100 : Math.min(99, Math.floor(loaded / total * 100));
+		if (next > percent) {
+			percent = next;
+			if (done) {
+				word = 'start';
+			}
+			drawStatus();
+		}
+	}
+
+	function countBytes(response, lib) {
+		if (!response.ok || !response.body || typeof ReadableStream === 'undefined') {
+			lib.done = true;
+			updatePercent();
+			return response;
+		}
+		const size = Number(response.headers.get('Content-Length')) || 0;
+		if (size > 0 && !response.headers.get('Content-Encoding')) {
+			lib.total = size;
+		}
+		const reader = response.body.getReader();
+		return new Response(new ReadableStream({
+			pull(controller) {
+				return reader.read().then((part) => {
+					if (part.done) {
+						lib.done = true;
+						controller.close();
+					} else {
+						lib.loaded += part.value.length;
+						controller.enqueue(part.value);
+					}
+					updatePercent();
+				});
+			},
+			cancel(reason) {
+				return reader.cancel(reason);
+			},
+		}), { status: response.status, headers: response.headers });
+	}
+
+	const plainFetch = window.fetch;
+	window.fetch = function (resource, options) {
+		const answer = plainFetch.call(window, resource, options);
+		const url = String((resource && resource.url) || resource);
+		const lib = libs[url.split(/[?#]/)[0].split('/').pop()];
+		return lib ? answer.then((response) => countBytes(response, lib)) : answer;
+	};
+
+	// Лист рисунков не пришёл — слова обычным шрифтом, полоса простая.
+	const probe = new Image();
+	const probeTimer = setTimeout(() => statusOverlay.classList.add('noart'), 2500);
+	probe.onload = () => {
+		clearTimeout(probeTimer);
+		statusOverlay.classList.remove('noart');
+	};
+	probe.onerror = () => {
+		clearTimeout(probeTimer);
+		statusOverlay.classList.add('noart');
+	};
+	probe.src = 'index.png';
+	fitScene();
+	window.addEventListener('resize', fitScene);
+	drawStatus();
+
+	let initializing = true;
+	let statusMode = '';
+	let engineStarted = false;
+	let gameReady = !!window.__bigdigReady;
+	let hiddenDone = false;
+	let readyFallbackTimer = null;
+
+	function clearReadyTimers() {
+		if (readyFallbackTimer !== null) {
+			clearTimeout(readyFallbackTimer);
+			readyFallbackTimer = null;
+		}
+	}
+
+	function hideWithDive() {
+		if (hiddenDone) {
+			return;
+		}
+		hiddenDone = true;
+		initializing = false;
+		clearReadyTimers();
+		statusOverlay.classList.add('diving');
+		setTimeout(() => {
+			statusOverlay.classList.add('hidden');
+			setTimeout(() => {
+				statusOverlay.remove();
+				window.removeEventListener('resize', fitScene);
+			}, 300);
+		}, 260);
+	}
+
+	function onBigDigReady() {
+		gameReady = true;
+		if (engineStarted) {
+			hideWithDive();
+		}
+	}
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			hideWithDive();
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		scene.style.display = mode === 'progress' ? 'flex' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		clearReadyTimers();
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		// Слушаем готовность сцены Godot до запуска движка, чтобы не пропустить
+		// событие, если оно придёт в тот же тик, что и resolve startGame().
+		window.addEventListener('bigdig-ready', onBigDigReady, { once: true });
+		engine.startGame({
+			'onProgress': function (current, total) {
+				base.loaded = current;
+				base.total = Math.max(base.total, total);
+				updatePercent();
+			},
+		}).then(() => {
+			engineStarted = true;
+			window.fetch = plainFetch;
+			percent = 100;
+			word = 'start';
+			drawStatus();
+			if (gameReady || window.__bigdigReady) {
+				hideWithDive();
+			} else {
+				// Страховка: если игра по какой-то причине не пришлёт bigdig-ready,
+				// экран загрузки всё равно уйдёт и не заблокирует сцену навсегда.
+				readyFallbackTimer = setTimeout(hideWithDive, 15000);
+			}
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+
